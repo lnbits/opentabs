@@ -150,7 +150,6 @@ pub fn entry(t: &mut V, v: &V, id: &str, now: u64) -> Result<V> {
     for field in [
         "description",
         "unit_label",
-        "metadata",
         "source",
         "source_id",
         "source_action",
@@ -158,6 +157,7 @@ pub fn entry(t: &mut V, v: &V, id: &str, now: u64) -> Result<V> {
     ] {
         item[field] = optional(&v[field])?;
     }
+    item["metadata"] = metadata(&v["metadata"])?;
     if !v["quantity"].is_null() && !v["quantity"].is_number() {
         return Err("Invalid quantity.");
     }
@@ -221,7 +221,8 @@ pub fn settlement(t: &V, v: &V, id: &str, public: bool, now: u64) -> Result<V> {
     if public {
         s["description"] = json!("Public settlement");
     } else {
-        for key in ["description", "metadata", "operator_user_id"] {
+        s["metadata"] = metadata(&v["metadata"])?;
+        for key in ["description", "operator_user_id"] {
             s[key] = optional(&v[key])?;
         }
     }
@@ -290,6 +291,19 @@ fn prior<'a>(t: &'a V, name: &str, key: &V) -> Result<Option<&'a V>> {
 fn append(t: &mut V, name: &str, item: V) -> Result<()> {
     t[name].as_array_mut().ok_or("Invalid ledger.")?.push(item);
     Ok(())
+}
+
+// A TPoS cart is a single JSON-encoded string. Keep the larger allowance
+// separate from labels and references, including those accepted in public.
+fn metadata(v: &V) -> Result<V> {
+    if v.is_null()
+        || v.as_str()
+            .is_some_and(|s| s.len() <= 128 * 1024 && v.to_string().len() <= 256 * 1024)
+    {
+        Ok(v.clone())
+    } else {
+        Err("Expected optional metadata text up to 128 KiB (256 KiB after JSON encoding).")
+    }
 }
 
 fn optional(v: &V) -> Result<V> {
@@ -365,6 +379,37 @@ mod tests {
         )
         .unwrap();
         t
+    }
+    #[test]
+    fn large_private_metadata_is_bounded_and_retry_safe() {
+        let mut t = tab();
+        let data = json!({"entry_type":"charge","amount":1,"idempotency_key":"order", "metadata":"x".repeat(128*1024)});
+        let sale = entry(&mut t, &data, "sale-2", 2).unwrap();
+        assert_eq!(sale["metadata"], data["metadata"]);
+        assert_eq!(entry(&mut t, &data, "retry", 3).unwrap(), sale);
+        assert_eq!(t["balance"], 101);
+        assert!(optional(&data["metadata"]).is_err());
+        let manual = json!({"method":"cash","amount":1,"metadata":data["metadata"]});
+        assert_eq!(
+            settlement(&t, &manual, "cash", false, 4).unwrap()["metadata"],
+            data["metadata"]
+        );
+        assert!(
+            settlement(&t, &manual, "public", true, 4)
+                .unwrap()
+                .get("metadata")
+                .is_none()
+        );
+        for invalid in [
+            json!("x".repeat(128 * 1024 + 1)),
+            json!("\0".repeat(48 * 1024)),
+            json!(123),
+        ] {
+            let item = json!({"entry_type":"charge","amount":1,"metadata":invalid});
+            assert!(entry(&mut t, &item, "invalid", 5).is_err());
+            assert!(settlement(&t, &item, "invalid", false, 5).is_err());
+        }
+        assert_eq!(t["balance"], 101);
     }
     #[test]
     fn invalid_amounts() {

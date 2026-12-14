@@ -3,7 +3,7 @@
   "name": "Open Tabs",
   "short_description": "Track charges, credits and settlements on merchant tabs.",
   "tile": "/opentabs/static/assets/icon.png",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "min_lnbits_version": "1.7.1",
   "extension_type": "wasm",
   "license": "MIT",

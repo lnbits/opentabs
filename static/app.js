@@ -1050,7 +1050,7 @@ const page = {
         const params = filters(table, props)
         const {data} = await request(
           'GET',
-          `/tabs/${tabId}/entries/paginated?${params}`
+          `/tabs/${tabId}/entries/paginated?${params}&include_metadata=false`
         )
         details.entries = this.mapEntries(data.data, details.currency)
         details.entriesPagination = table.pagination
@@ -1071,7 +1071,7 @@ const page = {
       try {
         const {data} = await request(
           'GET',
-          `/tabs/${tabId}/settlements?limit=10`
+          `/tabs/${tabId}/settlements?limit=10&include_metadata=false`
         )
         details.settlements = this.mapSettlements(data, details.currency)
       } catch (error) {

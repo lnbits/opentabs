@@ -129,6 +129,17 @@ if (!legacy) {
     {entry_type: 'charge', amount: 55},
     400
   )
+  const iso = new Date(tab.created_at * 1000).toISOString()
+  const byTime = path + '/tabs/paginated?created_at=' + encodeURIComponent(iso)
+  assert.equal((await call(byTime, admin)).data[0].id, tab.id)
+  assert.equal(
+    (await call(byTime + '&updated_at[lt]=' + tab.created_at, admin)).total,
+    0
+  )
+  const entries = root + '/entries/paginated?created_at'
+  assert.equal((await call(entries + '[ge]=' + first.created_at, admin)).total, 1)
+  assert.equal((await call(entries + '[gt]=' + first.created_at, admin)).total, 0)
+  await call(entries + '=2025-02-29', admin, 'GET', undefined, 400)
   const publicTab = await call(customer)
   assert.ok(!publicTab.wallet && !publicTab.reference)
   assert.equal((await call(customer + '/entries'))[0].source, undefined)
@@ -247,7 +258,41 @@ try {
     )
     const ledger = path + '/tabs/' + test.id
     await call(ledger, admin, 'PUT', {name: 'Counter', currency: 'sats'})
-    await call(ledger + '/entries', admin, 'POST', charge, 201)
+    const cart = JSON.parse(charge.metadata)
+    cart.items = Array.from({length: 200}, (_, index) => ({
+      name: 'Latte ' + index,
+      description: 'Oat milk and extra espresso',
+      quantity: 1,
+      price: 0.7,
+      tax: 0.05
+    }))
+    const big = {...charge, metadata: JSON.stringify(cart)}
+    assert.ok(Buffer.byteLength(big.metadata) > 4096)
+    const [order, retry] = await Promise.all(
+      [0, 1].map(() => call(ledger + '/entries', admin, 'POST', big, 201))
+    )
+    assert.equal(order.id, retry.id)
+    assert.equal(order.metadata, big.metadata)
+    const details = await call(ledger + '/entries/paginated', admin)
+    assert.equal(details.total, 1)
+    assert.equal(details.data[0].metadata, big.metadata)
+    const summary = await call(
+      ledger + '/entries/paginated?include_metadata=false',
+      admin
+    )
+    assert.equal(summary.data[0].metadata, undefined)
+    const shared = await call(path + '/public/tabs/' + test.id + '/entries')
+    assert.equal(shared[0].metadata, undefined)
+    assert.ok(!JSON.stringify(shared).includes(cart.internal_memo))
+    await call(ledger + '/entries', buyer, 'GET', undefined, 404)
+    await call(
+      ledger + '/entries',
+      admin,
+      'POST',
+      {...big, idempotency_key: 'too-large', metadata: 'x'.repeat(131073)},
+      400
+    )
+    assert.equal((await call(ledger, admin)).balance, 150)
     await call(ledger + '/status', admin, 'POST', {status: 'suspended'})
     await call(
       ledger + '/entries',
@@ -256,11 +301,30 @@ try {
       {entry_type: 'charge', amount: 1},
       400
     )
-    const cash = {method: 'cash', amount: 50, idempotency_key: 'cash-1'}
+    const cash = {
+      method: 'cash',
+      amount: 50,
+      idempotency_key: 'cash-1',
+      metadata: big.metadata
+    }
     const [a, b] = await Promise.all(
       [0, 1].map(() => call(ledger + '/settlements', admin, 'POST', cash, 201))
     )
     assert.equal(a.settlement.id, b.settlement.id)
+    assert.equal(a.settlement.metadata, big.metadata)
+    const times = new URLSearchParams({
+      'created_at[ge]': String(a.settlement.created_at),
+      'updated_at[le]': new Date(a.settlement.updated_at * 1000).toISOString()
+    })
+    const payments = ledger + '/settlements/paginated?'
+    assert.equal((await call(payments + times, admin)).total, 1)
+    times.set('updated_at[ne]', String(a.settlement.updated_at))
+    assert.equal((await call(payments + times, admin)).total, 0)
+    const reduced = await call(
+      ledger + '/settlements?include_metadata=false',
+      admin
+    )
+    assert.equal(reduced[0].metadata, undefined)
     assert.equal((await call(ledger, admin)).balance, 100)
     assert.equal(
       (await call(path + '/settlements/' + a.settlement.id, admin)).status,
@@ -291,7 +355,7 @@ try {
     )
     await call(path + '/tabs/' + temp.id, admin, 'DELETE')
     console.log(
-      'Verified TPoS payloads, private order metadata, manual settlement and idempotent concurrent requests.'
+      'Verified date filters, private 200-item TPoS carts, manual settlement and idempotent concurrent requests.'
     )
   }
 } finally {

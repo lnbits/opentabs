@@ -41,10 +41,20 @@ routes! {
 }
 
 fn request(input: String, status: u16, f: impl FnOnce(&V) -> Result<V>) -> String {
-    match serde_json::from_str::<V>(&input).map_err(|_|"Invalid request.").and_then(|v|f(&v)){
-        Ok(body)=>json!({"status":status,"body":body}),
-        Err(detail)=>json!({"status":if detail.ends_with("not found."){404}else{400},"body":{"detail":detail}})
-    }.to_string()
+    match serde_json::from_str::<V>(&input)
+        .map_err(|_| "Invalid request.")
+        .and_then(|v| f(&v))
+    {
+        Ok(body) => crate::response(status, body),
+        Err(detail) => crate::response(
+            if detail.ends_with("not found.") {
+                404
+            } else {
+                400
+            },
+            json!({"detail":detail}),
+        ),
+    }
 }
 
 fn wallets() -> Vec<V> {
@@ -236,7 +246,9 @@ fn reconcile(row: &V) -> Result<V> {
         if state.paid && !state.failed {
             d::finish(&mut t, id, now())?;
         } else if state.failed && !state.paid {
-            d::find(&mut t, id)?["status"] = json!("failed");
+            let failed = d::find(&mut t, id)?;
+            failed["status"] = json!("failed");
+            failed["updated_at"] = json!(now());
         } else {
             continue;
         }
@@ -313,15 +325,19 @@ fn tabs(v: &V, paged: bool) -> Result<V> {
         }
     }
     if paged {
-        page(result, v, "updated_at")
+        page(result, v, "updated_at", true)
     } else {
         Ok(json!(result))
     }
 }
 
 fn history(v: &V, name: &str, paged: bool, is_public: bool) -> Result<V> {
-    let t = if is_public { public(v)? } else { load(v)? };
-    let data = rows(&t, name)?;
+    let mut t = if is_public { public(v)? } else { load(v)? };
+    let mut data = t[name]
+        .take()
+        .as_array_mut()
+        .map(std::mem::take)
+        .ok_or("Invalid ledger.")?;
     if is_public {
         return Ok(json!(
             data.iter()
@@ -334,14 +350,21 @@ fn history(v: &V, name: &str, paged: bool, is_public: bool) -> Result<V> {
                 .collect::<Vec<_>>()
         ));
     }
+    if v["includeMetadata"] == "false" {
+        for row in &mut data {
+            if let Some(fields) = row.as_object_mut() {
+                fields.remove("metadata");
+            }
+        }
+    }
     if paged {
-        return page(data.to_vec(), v, "created_at");
+        return page(data, v, "created_at", name == "settlements");
     }
     let n = number(v, "limit", 50)?;
     if !(1..=200).contains(&n) {
         return Err("Invalid page size.");
     }
-    Ok(json!(data.iter().rev().take(n).collect::<Vec<_>>()))
+    Ok(V::Array(data.into_iter().rev().take(n).collect()))
 }
 
 fn number(v: &V, key: &str, default: usize) -> Result<usize> {
@@ -350,7 +373,8 @@ fn number(v: &V, key: &str, default: usize) -> Result<usize> {
         .unwrap_or(Ok(default))
 }
 
-fn page(mut data: Vec<V>, v: &V, default: &str) -> Result<V> {
+fn page(mut data: Vec<V>, v: &V, default: &str, has_updated: bool) -> Result<V> {
+    crate::dates::filter(&mut data, v, has_updated)?;
     let key = v["sortby"].as_str().unwrap_or(default);
     let search = v["search"].as_str().unwrap_or_default().to_lowercase();
     data.retain(|row| {
