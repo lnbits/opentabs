@@ -1,0 +1,11 @@
+{
+  "name": "opentabs",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node dev/compile.cjs"
+  },
+  "devDependencies": {
+    "@vue/compiler-dom": "3.5.46"
+  }
+}
