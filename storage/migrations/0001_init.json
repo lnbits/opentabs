@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "description": "Create Open Tabs storage.",
+  "operations": [
+    {
+      "op": "create_table",
+      "table": "tabs",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "wallet",
+          "type": "string"
+        },
+        {
+          "name": "ledger",
+          "type": "string"
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime"
+        }
+      ]
+    }
+  ]
+}

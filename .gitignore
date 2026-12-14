@@ -1,0 +1,7 @@
+/target/
+/dist/
+/node_modules/
+/.ci/
+__pycache__/
+*.sqlite*
+*.log

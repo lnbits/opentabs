@@ -1,0 +1,346 @@
+{
+  "id": "opentabs",
+  "name": "Open Tabs",
+  "short_description": "Track charges, credits and settlements on merchant tabs.",
+  "tile": "/opentabs/static/assets/icon.png",
+  "version": "0.1.0",
+  "min_lnbits_version": "1.7.1",
+  "extension_type": "wasm",
+  "license": "MIT",
+  "contributors": [
+    {
+      "name": "talvasconcelos",
+      "uri": "https://github.com/talvasconcelos",
+      "role": "Developer"
+    }
+  ],
+  "wasm": {
+    "module": "wasm/opentabs.wasm",
+    "wit": "wasm/opentabs.wit",
+    "world": "opentabs",
+    "exports": [
+      {
+        "name": "options",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "tabs",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "list-tabs",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "create-tab",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "get-tab",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "edit-tab",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "change-status",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "archive-tab",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "delete-tab",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "entries",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "list-entries",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "add-entry",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "settlements",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "list-settlements",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "settle",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "get-settlement",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "cancel-settlement",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "public-tab",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "public-entries",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "public-settle",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "payment-status",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "paid",
+        "visibility": "event",
+        "sync": true
+      }
+    ]
+  },
+  "ui_routes": [
+    {
+      "path": "/opentabs",
+      "entrypoint": "ui/index.html",
+      "auth": "user"
+    },
+    {
+      "path": "/opentabs/{tab_id}",
+      "entrypoint": "ui/public.html",
+      "auth": "public"
+    }
+  ],
+  "api_routes": [
+    {
+      "method": "GET",
+      "path": "/options",
+      "export": "options",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/tabs",
+      "export": "tabs",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/tabs/paginated",
+      "export": "list-tabs",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/tabs",
+      "export": "create-tab",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/tabs/{tab_id}",
+      "export": "get-tab",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "PUT",
+      "path": "/tabs/{tab_id}",
+      "export": "edit-tab",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/tabs/{tab_id}/status",
+      "export": "change-status",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/tabs/{tab_id}/archive",
+      "export": "archive-tab",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "DELETE",
+      "path": "/tabs/{tab_id}",
+      "export": "delete-tab",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/tabs/{tab_id}/entries",
+      "export": "entries",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/tabs/{tab_id}/entries/paginated",
+      "export": "list-entries",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/tabs/{tab_id}/entries",
+      "export": "add-entry",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/tabs/{tab_id}/settlements",
+      "export": "settlements",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/tabs/{tab_id}/settlements/paginated",
+      "export": "list-settlements",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/tabs/{tab_id}/settlements",
+      "export": "settle",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/settlements/{settlement_id}",
+      "export": "get-settlement",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/settlements/{settlement_id}/cancel",
+      "export": "cancel-settlement",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/public/tabs/{tab_id}",
+      "export": "public-tab",
+      "auth": "public",
+      "response_mode": "http",
+      "ownerContext": {
+        "table": "tabs",
+        "idParam": "tabId"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/public/tabs/{tab_id}/entries",
+      "export": "public-entries",
+      "auth": "public",
+      "response_mode": "http",
+      "ownerContext": {
+        "table": "tabs",
+        "idParam": "tabId"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/public/tabs/{tab_id}/settlements",
+      "export": "public-settle",
+      "auth": "public",
+      "response_mode": "http",
+      "ownerContext": {
+        "table": "tabs",
+        "idParam": "tabId"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/public/tabs/{tab_id}/payments/{payment_hash}",
+      "export": "payment-status",
+      "auth": "public",
+      "response_mode": "http",
+      "ownerContext": {
+        "table": "tabs",
+        "idParam": "tabId"
+      }
+    }
+  ],
+  "events": {
+    "onInvoicePaid": "paid"
+  },
+  "permissions": [
+    {
+      "id": "ext.storage.read",
+      "description": "Read owner-scoped records."
+    },
+    {
+      "id": "ext.storage.write",
+      "description": "Manage records and settlement state."
+    },
+    {
+      "id": "wallet.list",
+      "description": "Choose an owned Lightning wallet."
+    },
+    {
+      "id": "wallet.create_invoice_public",
+      "description": "Receive payments in the configured wallet.",
+      "policies": [
+        {
+          "table": "tabs",
+          "wallet_field": "wallet"
+        }
+      ]
+    },
+    {
+      "id": "wallet.invoice_status",
+      "description": "Verify invoice ownership, amount and settlement."
+    },
+    {
+      "id": "utils.basic",
+      "description": "List supported currencies."
+    }
+  ]
+}

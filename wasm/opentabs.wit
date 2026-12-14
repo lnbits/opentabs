@@ -1,0 +1,63 @@
+package lnbits:extension;
+
+interface host {
+  record page-request {
+    table: string, filters-json: string, search: string, search-fields: list<string>,
+    sort-by: string, descending: bool, limit: u32, offset: u32
+  }
+  record page { rows-json: string, total: u64 }
+  record key { table: string, id: string }
+  record row { data-json: option<string> }
+  record write { table: string, data-json: string }
+  record done { ok: bool }
+  record prefix { prefix: string }
+  record identifier { id: string }
+  record time { timestamp: u64 }
+  storage-get-paginated: func(request: page-request) -> page;
+  storage-get: func(request: key) -> row;
+  storage-set: func(request: write) -> done;
+  storage-delete: func(request: key) -> done;
+  now: func() -> time;
+  random-id: func(request: prefix) -> identifier;
+  record wallet { id: string, name: string, wallet-type: string }
+  record wallets { wallets: list<wallet> }
+  list-user-wallets: func() -> wallets;
+  record invoice { source-id: string, amount: f64, currency: string, memo: string, extra: list<tuple<string,string>> }
+  record receipt { payment-hash: string, payment-request: string, checking-id: string }
+  record status-request { payment-hash: string, source-id: string }
+  record status { paid: bool, pending: bool, failed: bool, amount-msat: u64 }
+  create-invoice-public: func(request: invoice) -> receipt;
+  invoice-status: func(request: status-request) -> status;
+}
+
+interface utils-currencies {
+  record currency-list { currencies: list<string> }
+  list-currencies: func() -> currency-list;
+}
+
+world opentabs {
+  import host;
+  import utils-currencies;
+  export options: func(input: string) -> string;
+  export tabs: func(input: string) -> string;
+  export list-tabs: func(input: string) -> string;
+  export create-tab: func(input: string) -> string;
+  export get-tab: func(input: string) -> string;
+  export edit-tab: func(input: string) -> string;
+  export change-status: func(input: string) -> string;
+  export archive-tab: func(input: string) -> string;
+  export delete-tab: func(input: string) -> string;
+  export entries: func(input: string) -> string;
+  export list-entries: func(input: string) -> string;
+  export add-entry: func(input: string) -> string;
+  export settlements: func(input: string) -> string;
+  export list-settlements: func(input: string) -> string;
+  export settle: func(input: string) -> string;
+  export get-settlement: func(input: string) -> string;
+  export cancel-settlement: func(input: string) -> string;
+  export public-tab: func(input: string) -> string;
+  export public-entries: func(input: string) -> string;
+  export public-settle: func(input: string) -> string;
+  export payment-status: func(input: string) -> string;
+  export paid: func(input: string) -> string;
+}
