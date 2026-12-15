@@ -11,13 +11,14 @@ Track running balances for customers, teams and tables. Record charges, credits,
 
 ## Compatibility and installation
 
-The minimum verified core is [LNbits dev d6c8ec177a5409874459ceaccc9b675a5bf65cfd](https://github.com/lnbits/lnbits/commit/d6c8ec177a5409874459ceaccc9b675a5bf65cfd). The manifest carries its project version 1.7.1. **The released v1.7.1 tag lacks synchronized exports, source-bound invoice status, HTTP response handling and the CSV and theme bridge.** Use the exact development build until those APIs ship.
+The minimum verified core is [LNbits dev 2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d](https://github.com/lnbits/lnbits/commit/2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d). The manifest carries its project version 1.7.1. **The released v1.7.1 tag lacks storage transactions, synchronized exports, source-bound invoice status, HTTP response handling and the CSV and theme bridge.** Use the exact development build until those APIs ship.
 
-Download `opentabs-0.1.1.zip` and `SHA256SUMS` from [Releases](https://github.com/lnbits/opentabs/releases). Use `shasum -a 256 -c SHA256SUMS` to verify the ZIP. On that development build, add a WASM manifest referencing the verified release URL and checksum in extension sources. Select Open Tabs in Extensions, review permissions, install, activate and enable for your account. The public development registry entry awaits a compatible core release. This is a fresh installation. Existing Python data remains separate.
+Download `opentabs-0.1.2.zip` and `SHA256SUMS` from [Releases](https://github.com/lnbits/opentabs/releases). Use `shasum -a 256 -c SHA256SUMS` to verify the ZIP. On that development build, add a WASM manifest referencing the verified release URL and checksum in extension sources. Select Open Tabs in Extensions, review permissions, install, activate and enable for your account. The public development registry entry awaits a compatible core release. This is a fresh installation. Existing Python data remains separate.
 
 | Permission | Purpose |
 | --- | --- |
 | `ext.storage.read` and `ext.storage.write` | Read and update owner-scoped ledgers |
+| `ext.storage.transaction` | Verify each ledger and save or delete it atomically under its owner’s lock |
 | `wallet.list` | Select an owned Lightning wallet |
 | `wallet.create_invoice_public` | Issue receivable invoices using the chosen tab wallet |
 | `wallet.invoice_status` | Verify invoice ownership, binding, amount and settlement |
@@ -48,7 +49,7 @@ The original TPoS caller [checks the old ID and route](https://github.com/lnbits
 
 ## Safety and operating limits
 
-Keep one LNbits server process per database. Synchronized exports serialize actions per owner. The balance, entries, settlement reservations and invoice bindings are saved together in one ledger row. Unconfirmed payments stay reserved. Reads reconcile against core even after a missed event. Event replay cannot create a second settlement. An interruption before storing an invoice may leave an unreturned invoice in the receiving wallet. Do not distribute those invoices manually. No spending permission is requested.
+Keep one LNbits server process per database. Synchronized exports serialize actions per owner. Wallet calls run outside storage transactions. Each update checks the saved ledger inside a transaction before committing its balance, entries, settlement reservations and invoice bindings together. If another action changed the ledger, reload it before retrying with the same idempotency key. Unconfirmed payments stay reserved. Reads reconcile against core even after a missed event. Event replay cannot create a second settlement. An interruption before storing an invoice may leave an unreturned invoice in the receiving wallet. Do not distribute those invoices manually. No spending permission is requested.
 
 At most eight invoices may be pending per tab. Ledger history and tab scans must fit the server's WASM memory, call and response budgets. Use whole sats or fiat rounded to two decimal places. Timestamps are Unix seconds. The iframe follows parent theme colors and dark mode and uses the default LNbits card styling.
 
@@ -76,4 +77,4 @@ The integration target installs the ZIP through a temporary FakeWallet server an
 
 ## Release
 
-Check versions in Cargo, npm and the manifest. Run the checks and review the resulting ZIP and screenshots. After main CI passes, create and push a new matching version tag such as `v0.1.1`. The release job uses the verified workflow artifact and publishes the ZIP, checksum and [release notes](RELEASE.md). Verify the downloaded ZIP with `shasum -a 256 -c SHA256SUMS`. Never replace an existing release or tag.
+Check versions in Cargo, npm and the manifest. Run the checks and review the resulting ZIP and screenshots. After main CI passes, create and push a new matching version tag such as `v0.1.2`. The release job uses the verified workflow artifact and publishes the ZIP, checksum and [release notes](RELEASE.md). Verify the downloaded ZIP with `shasum -a 256 -c SHA256SUMS`. Never replace an existing release or tag.

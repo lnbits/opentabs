@@ -337,13 +337,22 @@ try {
       {},
       400
     )
-    await call(
-      ledger + '/settlements',
-      admin,
-      'POST',
-      {method: 'card', amount: 100},
-      201
+    // Independent payments compete for the last 100 sats. Only one can post.
+    const competing = await Promise.all(
+      ['counter-1', 'counter-2'].map(key =>
+        call(
+          ledger + '/settlements',
+          admin,
+          'POST',
+          {method: 'card', amount: 100, idempotency_key: key},
+          [201, 400]
+        )
+      )
     )
+    assert.equal(competing.filter(r => r.settlement).length, 1)
+    assert.equal((await call(ledger + '/settlements', admin)).length, 2)
+    assert.equal((await call(ledger + '/entries', admin)).length, 3)
+    assert.equal((await call(ledger, admin)).balance, 0)
     assert.equal((await call(ledger, admin)).status, 'closed')
     await call(ledger, admin, 'DELETE', undefined, 400)
     const temp = await call(

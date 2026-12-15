@@ -72,14 +72,15 @@ fn create(v: &V) -> Result<V> {
         return Err("Choose an owned Lightning wallet.");
     }
     let mut t = d::create(&id(), wallet, v, now())?;
-    save(&mut t)?;
+    save(&mut t, None)?;
     Ok(d::summary(&t, false))
 }
 
 fn mutate(v: &V, f: impl FnOnce(&mut V, u64) -> Result<()>) -> Result<V> {
     let mut t = load(v)?;
+    let before = t.to_string();
     f(&mut t, now())?;
-    save(&mut t)?;
+    save(&mut t, Some(&before))?;
     Ok(d::summary(&t, false))
 }
 
@@ -97,16 +98,15 @@ fn delete(v: &V) -> Result<V> {
     if d::has_history(&t) || t["balance"].as_f64() != Some(0.) {
         return Err("Archive tabs with financial history.");
     }
-    if !h::storage_delete(&key(text(&t["id"])?)).ok {
-        return Err("Delete failed.");
-    }
+    commit(&t, Some(&t.to_string()), |key| h::storage_delete(key).ok)?;
     Ok(json!({"success":true,"message":"Tab deleted"}))
 }
 
 fn add(v: &V) -> Result<V> {
     let mut t = load(v)?;
+    let before = t.to_string();
     let ret = d::entry(&mut t, v, &id(), now())?;
-    save(&mut t)?;
+    save(&mut t, Some(&before))?;
     Ok(ret)
 }
 
@@ -114,17 +114,18 @@ fn settlement(v: &V, cancel: bool) -> Result<V> {
     let id = text(&v["settlementId"])?;
     let (tab_id, _) = id.split_once('.').ok_or("Settlement not found.")?;
     let mut tab = load(&json!({"tabId":tab_id}))?;
-    let s = d::find(&mut tab, id)?;
     if !cancel {
-        return Ok(s.clone());
+        return Ok(d::find(&mut tab, id)?.clone());
     }
+    let before = tab.to_string();
+    let s = d::find(&mut tab, id)?;
     if s["status"] == "completed" || s["method"] == "lightning" {
         return Err("Cannot cancel a completed or Lightning settlement.");
     }
     s["status"] = json!("cancelled");
     s["cancelled_at"] = json!(now());
     let result = s.clone();
-    save(&mut tab)?;
+    save(&mut tab, Some(&before))?;
     Ok(result)
 }
 
@@ -134,6 +135,7 @@ fn settle(v: &V, is_public: bool) -> Result<V> {
     let next = format!("{}.{}", source, id());
     let mut s = d::settlement(&t, v, &next, is_public, now())?;
     if s["id"] == next {
+        let before = t.to_string();
         let lightning = s["method"] == "lightning";
         if lightning {
             let currency = text(&t["currency"])?;
@@ -167,7 +169,7 @@ fn settle(v: &V, is_public: bool) -> Result<V> {
         if !lightning {
             d::finish(&mut t, &next, now())?;
         }
-        save(&mut t)?;
+        save(&mut t, Some(&before))?;
         s = d::find(&mut t, &next)?.clone();
     }
     if is_public {
@@ -177,17 +179,10 @@ fn settle(v: &V, is_public: bool) -> Result<V> {
 }
 
 fn paid(v: &V) -> Result<V> {
-    let hash = text(&v["paymentHash"])?;
-    let t = load(&json!({"tabId":text(&v["extra"]["source_id"])?}))?;
-    if v["walletId"] != t["wallet"]
-        || v["status"] != "success"
-        || v["pending"] != false
-        || !rows(&t, "settlements")?
-            .iter()
-            .any(|s| d::matches_invoice(s, hash, v["amount"].as_u64().unwrap_or_default()))
-    {
-        return Err("Invalid payment event.");
-    }
+    let row = read(text(&v["extra"]["source_id"])?)?;
+    let t = ledger(&row)?;
+    d::verify_event(&t, v)?;
+    reconcile(&row, t)?;
     Ok(json!({"success":true}))
 }
 
@@ -217,19 +212,25 @@ fn public(v: &V) -> Result<V> {
 }
 
 fn load(v: &V) -> Result<V> {
-    let data = h::storage_get(&key(text(&v["tabId"])?))
-        .data_json
-        .ok_or("Tab not found.")?;
-    let row: V = serde_json::from_str(&data).map_err(|_| "Invalid tab.")?;
-    reconcile(&row)
+    let row = read(text(&v["tabId"])?)?;
+    reconcile(&row, ledger(&row)?)
 }
 
-fn reconcile(row: &V) -> Result<V> {
-    let mut t: V = serde_json::from_str(row["ledger"].as_str().ok_or("Missing ledger.")?)
+fn read(id: &str) -> Result<V> {
+    let data = h::storage_get(&key(id)).data_json.ok_or("Tab not found.")?;
+    serde_json::from_str(&data).map_err(|_| "Invalid tab.")
+}
+
+fn ledger(row: &V) -> Result<V> {
+    let t: V = serde_json::from_str(row["ledger"].as_str().ok_or("Missing ledger.")?)
         .map_err(|_| "Invalid ledger.")?;
     if t["id"] != row["id"] || t["wallet"] != row["wallet"] {
         return Err("Ledger binding mismatch.");
     }
+    Ok(t)
+}
+
+fn reconcile(row: &V, mut t: V) -> Result<V> {
     let pending = rows(&t, "settlements")?
         .iter()
         .filter(|s| s["status"] == "pending")
@@ -255,22 +256,46 @@ fn reconcile(row: &V) -> Result<V> {
         changed = true;
     }
     if changed {
-        save(&mut t)?;
+        save(&mut t, row["ledger"].as_str())?;
     }
     Ok(t)
 }
 
-fn save(t: &mut V) -> Result<()> {
-    // One upsert commits balance, audit entries, invoice bindings and state together.
+fn save(t: &mut V, before: Option<&str>) -> Result<()> {
     t["updated_at"] = json!(now());
     let row = json!({"id":t["id"],"wallet":t["wallet"],"ledger":t.to_string(),"updated_at":t["updated_at"]});
-    if !h::storage_set(&h::Write {
-        table: "tabs".into(),
-        data_json: row.to_string(),
+    let data_json = row.to_string();
+    commit(t, before, |key| {
+        h::storage_set(&h::Write {
+            table: key.table.clone(),
+            data_json,
+            tx_id: key.tx_id.clone(),
+        })
+        .ok
     })
-    .ok
-    {
-        return Err("Could not save ledger.");
+}
+
+// Wallet calls have already completed. Hold the owner lock only while
+// checking the original ledger and writing its replacement or deletion.
+fn commit(t: &V, before: Option<&str>, write: impl FnOnce(&h::Key) -> bool) -> Result<()> {
+    let mut request = key(text(&t["id"])?);
+    let tx = h::storage_start_transaction();
+    request.tx_id = Some(tx.tx_id.clone());
+    let checked = h::storage_get(&request)
+        .data_json
+        .map(|s| serde_json::from_str::<V>(&s).map_err(|_| "Invalid tab."))
+        .transpose()
+        .and_then(|row| d::verify_snapshot(t, before, row.as_ref()));
+    if let Err(error) = checked {
+        h::storage_rollback_transaction(&tx);
+        return Err(error);
+    }
+    if !write(&request) {
+        h::storage_rollback_transaction(&tx);
+        return Err("Could not update ledger.");
+    }
+    if !h::storage_commit_transaction(&tx).ok {
+        return Err("Could not commit ledger.");
     }
     Ok(())
 }
@@ -279,6 +304,7 @@ fn key(id: &str) -> h::Key {
     h::Key {
         table: "tabs".into(),
         id: id.into(),
+        tx_id: None,
     }
 }
 fn id() -> String {
@@ -315,7 +341,7 @@ fn tabs(v: &V, paged: bool) -> Result<V> {
         }
         offset += data.len() as u32;
         for row in data {
-            let t = reconcile(&row)?;
+            let t = reconcile(&row, ledger(&row)?)?;
             if paged || v["includeArchived"] == "true" || t["is_archived"] == false {
                 result.push(d::summary(&t, false));
             }

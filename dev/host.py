@@ -8,6 +8,7 @@ import secrets
 import socket
 import sys
 import tempfile
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import httpx
@@ -79,13 +80,34 @@ async def run_tests(base):
             result = await api.put(f"{endpoint}/{action}")
             assert result.raise_for_status().json()["success"], action
         print("Verified installation, permissions and reactivation", EXT, flush=True)
-        process = await asyncio.create_subprocess_exec(
-            "node", "dev/test.mjs", cwd=ROOT, env=dict(
-                os.environ, LNBITS_CORE_PATH=str(CORE), BASE_URL=base, ADMIN_TOKEN=token
+        # A browser poll can reconcile the invoice even if its event was rejected.
+        # Exercise the actual event twice and check the guest's responses directly.
+        from lnbits.core.wasm_ext.wasm import events
+
+        invoke = events.invoke_wasm_extension_export
+        results = asyncio.Queue()
+
+        async def replay(ext, export, payload, **context):
+            result = await invoke(ext, export, payload, **context)
+            if ext == EXT and export == "paid":
+                duplicate = await invoke(ext, export, payload, **context)
+                invalid = dict(payload, amount=payload["amount"] + 1)
+                rejected = await invoke(ext, export, invalid, **context)
+                await results.put((result, duplicate, rejected))
+            return result
+
+        with patch.object(events, "invoke_wasm_extension_export", replay):
+            process = await asyncio.create_subprocess_exec(
+                "node", "dev/test.mjs", cwd=ROOT, env=dict(
+                    os.environ, LNBITS_CORE_PATH=str(CORE), BASE_URL=base, ADMIN_TOKEN=token
+                )
             )
-        )
-        if await process.wait():
-            raise RuntimeError("Integration or Playwright test failed")
+            if await process.wait():
+                raise RuntimeError("Integration or Playwright test failed")
+            first, duplicate, rejected = await asyncio.wait_for(results.get(), 15)
+        assert first["status"] == duplicate["status"] == 200 and rejected["status"] == 400
+        assert first["body"] == duplicate["body"] == {"success": True}
+        print("Verified payment event, replay and mismatched amount rejection", flush=True)
 
 
 async def test_server(data):

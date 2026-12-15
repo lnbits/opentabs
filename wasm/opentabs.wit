@@ -6,10 +6,14 @@ interface host {
     sort-by: string, descending: bool, limit: u32, offset: u32
   }
   record page { rows-json: string, total: u64 }
-  record key { table: string, id: string }
+  record key { table: string, id: string, tx-id: option<string> }
   record row { data-json: option<string> }
-  record write { table: string, data-json: string }
+  record write { table: string, data-json: string, tx-id: option<string> }
   record done { ok: bool }
+  record transaction { tx-id: string }
+  storage-start-transaction: func() -> transaction;
+  storage-commit-transaction: func(request: transaction) -> done;
+  storage-rollback-transaction: func(request: transaction) -> done;
   record prefix { prefix: string }
   record identifier { id: string }
   record time { timestamp: u64 }

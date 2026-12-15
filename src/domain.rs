@@ -230,7 +230,29 @@ pub fn settlement(t: &V, v: &V, id: &str, public: bool, now: u64) -> Result<V> {
 }
 
 pub fn record(t: &mut V, s: V) -> Result<()> {
+    let rows = t["settlements"].as_array().ok_or("Invalid ledger.")?;
+    if rows.iter().any(|existing| {
+        existing["id"] == s["id"]
+            || (s["method"] == "lightning" && existing["payment_hash"] == s["payment_hash"])
+    }) {
+        return Err("Duplicate settlement or payment hash.");
+    }
     append(t, "settlements", s)
+}
+
+// Several balance changes can share a timestamp. Check the full saved ledger.
+pub fn verify_snapshot(tab: &V, expected: Option<&str>, row: Option<&V>) -> Result<()> {
+    match (expected, row) {
+        (None, None) => Ok(()),
+        (Some(ledger), Some(stored))
+            if stored["id"] == tab["id"]
+                && stored["wallet"] == tab["wallet"]
+                && stored["ledger"] == ledger =>
+        {
+            Ok(())
+        }
+        _ => Err("Tab changed. Reload before trying again."),
+    }
 }
 
 pub fn finish(t: &mut V, id: &str, now: u64) -> Result<()> {
@@ -269,6 +291,27 @@ pub fn find<'a>(t: &'a mut V, id: &str) -> Result<&'a mut V> {
         .as_array_mut()
         .and_then(|a| a.iter_mut().find(|r| r["id"] == id))
         .ok_or("Settlement not found.")
+}
+
+pub fn verify_event(t: &V, v: &V) -> Result<()> {
+    let hash = text(&v["paymentHash"])?;
+    if v["extra"]["source_id"] != t["id"]
+        || v["extension"] != "opentabs"
+        || v["walletId"] != t["wallet"]
+        || v["status"] != "success"
+        || v["pending"] != false
+        || !t["settlements"]
+            .as_array()
+            .ok_or("Invalid ledger.")?
+            .iter()
+            .any(|s| {
+                s["id"] == v["extra"]["extra_opentabs"]["settlement_id"]
+                    && matches_invoice(s, hash, v["amount"].as_u64().unwrap_or_default())
+            })
+    {
+        return Err("Invalid payment event.");
+    }
+    Ok(())
 }
 
 pub fn matches_invoice(s: &V, hash: &str, msat: u64) -> bool {
@@ -501,6 +544,65 @@ mod tests {
         assert!(s["metadata"].is_null());
         for k in ["wallet", "reference", "entries", "settlements"] {
             assert!(summary(&t, true).get(k).is_none());
+        }
+    }
+    #[test]
+    fn ledger_snapshot_rejects_lost_updates_and_deleted_tabs() {
+        let mut t = tab();
+        let old = t.to_string();
+        let mut row = json!({"id":t["id"], "wallet":t["wallet"], "ledger":old});
+        verify_snapshot(&t, None, None).unwrap();
+        verify_snapshot(&t, Some(&old), Some(&row)).unwrap();
+        assert!(verify_snapshot(&t, None, Some(&row)).is_err());
+        assert!(verify_snapshot(&t, Some(&old), None).is_err());
+        entry(
+            &mut t,
+            &json!({"entry_type":"credit","amount":30}),
+            "change",
+            1,
+        )
+        .unwrap();
+        row["ledger"] = json!(t.to_string());
+        assert!(verify_snapshot(&t, Some(&old), Some(&row)).is_err());
+        row["ledger"] = json!(old);
+        row["wallet"] = json!("other");
+        assert!(verify_snapshot(&t, Some(&old), Some(&row)).is_err());
+    }
+    #[test]
+    fn one_invoice_cannot_pay_two_settlements() {
+        let mut t = tab();
+        let mut first = settlement(&t, &json!({"amount":10}), "first", false, 1).unwrap();
+        first["payment_hash"] = json!("same");
+        record(&mut t, first.clone()).unwrap();
+        assert!(record(&mut t, first.clone()).is_err());
+        finish(&mut t, "first", 2).unwrap();
+        first["id"] = json!("second");
+        assert!(record(&mut t, first).is_err());
+        assert_eq!(t["balance"], 90);
+        assert_eq!(t["settlements"].as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn only_a_bound_settlement_event_may_trigger_reconciliation() {
+        let mut t = tab();
+        let mut due = settlement(&t, &json!({"amount":10}), "s", true, 1).unwrap();
+        due["payment_hash"] = json!("h");
+        due["amount_msat"] = json!(10000);
+        record(&mut t, due).unwrap();
+        let event = json!({"extension":"opentabs","paymentHash":"h","status":"success","walletId":t["wallet"],"amount":10000,"pending":false,"extra":{"source_id":t["id"],"extra_opentabs":{"settlement_id":"s"}}});
+        verify_event(&t, &event).unwrap();
+        for field in [
+            "/paymentHash",
+            "/walletId",
+            "/amount",
+            "/extension",
+            "/pending",
+            "/status",
+            "/extra/source_id",
+            "/extra/extra_opentabs/settlement_id",
+        ] {
+            let mut unrelated = event.clone();
+            *unrelated.pointer_mut(field).unwrap() = json!("unrelated");
+            assert!(verify_event(&t, &unrelated).is_err());
         }
     }
     #[test]
