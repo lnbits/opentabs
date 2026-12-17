@@ -11,9 +11,9 @@ Track running balances for customers, teams and tables. Record charges, credits,
 
 ## Compatibility and installation
 
-The minimum verified core is [LNbits dev 2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d](https://github.com/lnbits/lnbits/commit/2b9cbbbd4a6a179c1669b3efc7d209251c32fa5d). The manifest carries its project version 1.7.1. **The released v1.7.1 tag lacks storage transactions, synchronized exports, source-bound invoice status, HTTP response handling and the CSV and theme bridge.** Use the exact development build until those APIs ship.
+**Requires LNbits 1.8.0-rc1 or later.** Verified against [LNbits core b8e160f74de0118bc2e0e25f7b905000c059d0a8](https://github.com/lnbits/lnbits/commit/b8e160f74de0118bc2e0e25f7b905000c059d0a8). This extension uses core support for atomic ledger updates and invoice status checks.
 
-Download `opentabs-0.1.2.zip` and `SHA256SUMS` from [Releases](https://github.com/lnbits/opentabs/releases). Use `shasum -a 256 -c SHA256SUMS` to verify the ZIP. On that development build, add a WASM manifest referencing the verified release URL and checksum in extension sources. Select Open Tabs in Extensions, review permissions, install, activate and enable for your account. The public development registry entry awaits a compatible core release. This is a fresh installation. Existing Python data remains separate.
+Download `opentabs-0.1.3.zip` and `SHA256SUMS` from [Releases](https://github.com/lnbits/opentabs/releases). Use `shasum -a 256 -c SHA256SUMS` to verify the ZIP. On that development build, add a WASM manifest referencing the verified release URL and checksum in extension sources. Select Open Tabs in Extensions, review permissions, install, activate and enable for your account. The public development registry entry awaits a compatible core release. This is a fresh installation. Existing Python data remains separate.
 
 | Permission | Purpose |
 | --- | --- |
@@ -77,4 +77,4 @@ The integration target installs the ZIP through a temporary FakeWallet server an
 
 ## Release
 
-Check versions in Cargo, npm and the manifest. Run the checks and review the resulting ZIP and screenshots. After main CI passes, create and push a new matching version tag such as `v0.1.2`. The release job uses the verified workflow artifact and publishes the ZIP, checksum and [release notes](RELEASE.md). Verify the downloaded ZIP with `shasum -a 256 -c SHA256SUMS`. Never replace an existing release or tag.
+Check versions in Cargo, npm and the manifest. Run the checks and review the resulting ZIP and screenshots. After main CI passes, create and push a new matching version tag such as `v0.1.3`. The release job uses the verified workflow artifact and publishes the ZIP, checksum and [release notes](RELEASE.md). Verify the downloaded ZIP with `shasum -a 256 -c SHA256SUMS`. Never replace an existing release or tag.
